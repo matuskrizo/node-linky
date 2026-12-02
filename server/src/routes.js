@@ -1,0 +1,77 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { HttpError, validateBody } from './middleware.js';
+import { generateCode, RESERVED_CODES } from './shortCode.js';
+
+const createLinkSchema = z.object({
+  url: z.url({ protocol: /^https?$/, error: 'Zadaj platnú adresu začínajúcu http:// alebo https://' }),
+  alias: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_-]{3,32}$/, 'Alias: 3–32 znakov, len písmená, čísla, - a _')
+    .refine((a) => !RESERVED_CODES.has(a.toLowerCase()), 'Tento alias je rezervovaný')
+    .optional(),
+});
+
+/** REST API: /api/links */
+export function linksRouter({ repo, baseUrl, createLimiter }) {
+  const router = Router();
+  const toDto = (link) => ({ ...link, shortUrl: `${baseUrl}/${link.code}` });
+
+  router.get('/', (req, res) => {
+    res.json(repo.list().map(toDto));
+  });
+
+  // Middlewary sa dajú reťaziť aj pre jednu routu: najprv limit, potom validácia, potom logika.
+  router.post('/', createLimiter, validateBody(createLinkSchema), (req, res) => {
+    const { url, alias } = req.body;
+
+    if (alias && repo.findByCode(alias)) {
+      throw new HttpError(409, `Alias „${alias}“ už niekto používa`);
+    }
+
+    let code = alias;
+    if (!code) {
+      do code = generateCode();
+      while (repo.findByCode(code) || RESERVED_CODES.has(code.toLowerCase()));
+    }
+
+    const link = repo.create(code, url);
+    // 201 Created + hlavička Location = správna REST odpoveď na vytvorenie zdroja.
+    res.status(201).location(`/api/links/${code}`).json(toDto(link));
+  });
+
+  router.get('/:code', (req, res) => {
+    const link = repo.get(req.params.code);
+    if (!link) throw new HttpError(404, 'Odkaz neexistuje');
+    res.json({ ...toDto(link), stats: repo.stats(link.code) });
+  });
+
+  router.delete('/:code', (req, res) => {
+    if (!repo.remove(req.params.code)) throw new HttpError(404, 'Odkaz neexistuje');
+    res.status(204).end();
+  });
+
+  return router;
+}
+
+/** Samotné presmerovanie: GET /:code → 302 na pôvodnú URL. */
+export function redirectRouter({ repo }) {
+  const router = Router();
+
+  router.get('/:code', (req, res, next) => {
+    const link = repo.findByCode(req.params.code);
+    if (!link) return next(); // nepoznáme → nech to vybaví 404 handler
+
+    repo.recordClick(link.code, {
+      referrer: req.get('referer') ?? null,
+      userAgent: req.get('user-agent') ?? null,
+    });
+
+    // 302 (dočasné) namiesto 301 (trvalé): prehliadač si 301 zapamätá
+    // a ďalšie kliknutia by už vôbec nedorazili na server → neboli by štatistiky.
+    res.redirect(302, link.url);
+  });
+
+  return router;
+}
