@@ -1,6 +1,14 @@
 import { createApp } from './app.js';
-import { config } from './config.js';
+import { loadConfig } from './config.js';
 import { openDatabase } from './db.js';
+
+let config;
+try {
+  config = loadConfig();
+} catch (err) {
+  console.error(`❌ ${err.message}`);
+  process.exit(1);
+}
 
 const db = openDatabase(config.dbFile);
 const app = createApp({
