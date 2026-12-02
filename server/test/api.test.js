@@ -73,6 +73,14 @@ describe('Linky API', () => {
     assert.equal((await fetch(`${base}/api/links/react`)).status, 404);
   });
 
+  test('posiela bezpečnostné hlavičky', async () => {
+    const res = await fetch(`${base}/api/health`);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal(res.headers.get('x-powered-by'), null);
+  });
+
   test('rate limit zastaví spam', async () => {
     const statuses = [];
     for (let i = 0; i < 6; i++) statuses.push((await post({ url: 'https://example.com' })).status);

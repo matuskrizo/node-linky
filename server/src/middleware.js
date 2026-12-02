@@ -9,6 +9,37 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * Bezpečnostné HTTP hlavičky (to isté, čo robí populárny balík `helmet`, len ručne a čitateľne).
+ * Prehliadaču nimi povieme, čo stránka smie a nesmie – obrana do hĺbky proti XSS, clickjackingu a pod.
+ */
+export function securityHeaders(req, res, next) {
+  res.set({
+    // Nehádaj typ súboru podľa obsahu – JSON nikdy nespúšťaj ako skript.
+    'X-Content-Type-Options': 'nosniff',
+    // Stránku nesmie nikto vložiť do <iframe> (clickjacking).
+    'X-Frame-Options': 'DENY',
+    // Cieľová stránka sa nedozvie, z ktorého krátkeho odkazu návštevník prišiel.
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    // CSP: skripty, štýly a požiadavky len z vlastnej domény. Aj keby sa do stránky
+    // dostal cudzí <script>, prehliadač ho nespustí.
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data:",
+      "connect-src 'self'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; '),
+  });
+  next();
+}
+
 /** Zaloguje každú požiadavku aj s časom spracovania. */
 export function requestLogger(req, res, next) {
   const start = process.hrtime.bigint();

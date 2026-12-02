@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { createLinksRepo } from './linksRepo.js';
-import { errorHandler, notFound, rateLimit, requestLogger } from './middleware.js';
+import { errorHandler, notFound, rateLimit, requestLogger, securityHeaders } from './middleware.js';
 import { linksRouter, redirectRouter } from './routes.js';
 
 const clientDist = path.resolve(import.meta.dirname, '../../client/dist');
@@ -19,6 +19,7 @@ export function createApp({ db, baseUrl, rateLimitPerMinute = 20, logRequests = 
   app.set('trust proxy', 'loopback'); // za proxy (Vite, nginx) ber IP z X-Forwarded-For
 
   if (logRequests) app.use(requestLogger);
+  app.use(securityHeaders);
   app.use(express.json({ limit: '10kb' })); // telo požiadavky → req.body (s limitom veľkosti!)
 
   app.get('/api/health', (req, res) => {
