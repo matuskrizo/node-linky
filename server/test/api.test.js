@@ -11,7 +11,7 @@ describe('Linky API', () => {
 
   before(async () => {
     db = openDatabase(':memory:'); // každý beh testov má čistú databázu v RAM
-    const app = createApp({ db, baseUrl: 'http://sho.rt', rateLimitPerMinute: 7, logRequests: false });
+    const app = createApp({ db, baseUrl: 'http://sho.rt', rateLimitPerMinute: 8, logRequests: false });
     await new Promise((resolve) => {
       server = app.listen(0, resolve); // port 0 = OS pridelí voľný port
     });
@@ -68,6 +68,16 @@ describe('Linky API', () => {
     assert.equal(stats.stats.total, 1);
     assert.equal(stats.stats.referrers[0].referrer, 'https://google.com');
     assert.equal(stats.stats.daily.length, 7);
+  });
+
+  test('bez JSON hlavičky vráti 415', async () => {
+    const res = await fetch(`${base}/api/links`, { method: 'POST', body: 'url=https://example.com' });
+    assert.equal(res.status, 415);
+  });
+
+  test('nezmyselný kód sa ani nepozrie do databázy', async () => {
+    assert.equal((await fetch(`${base}/api/links/${'x'.repeat(200)}`)).status, 404);
+    assert.equal((await fetch(`${base}/api/links/a%27%20OR%201=1`)).status, 404);
   });
 
   test('neexistujúci kód vráti 404', async () => {

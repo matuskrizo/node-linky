@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { HttpError, validateBody } from './middleware.js';
-import { generateCode, RESERVED_CODES } from './shortCode.js';
+import { HttpError, requireJson, validateBody } from './middleware.js';
+import { CODE_PATTERN, generateCode, RESERVED_CODES } from './shortCode.js';
 import { checkTargetUrl } from './urlSafety.js';
 
 /** Schéma sa skladá až tu, lebo kontrola "nevedie späť na nás" potrebuje poznať baseUrl. */
@@ -19,7 +19,7 @@ function createLinkSchema(baseUrl) {
     alias: z
       .string()
       .trim()
-      .regex(/^[a-zA-Z0-9_-]{3,32}$/, 'Alias: 3–32 znakov, len písmená, čísla, - a _')
+      .regex(CODE_PATTERN, 'Alias: 3–32 znakov, len písmená, čísla, - a _')
       .refine((a) => !RESERVED_CODES.has(a.toLowerCase()), 'Tento alias je rezervovaný')
       .optional(),
   });
@@ -29,6 +29,13 @@ function createLinkSchema(baseUrl) {
 export function linksRouter({ repo, baseUrl, createLimiter }) {
   const router = Router();
   const schema = createLinkSchema(baseUrl);
+
+  // router.param: spustí sa pre každú routu s :code ešte pred handlerom.
+  // Nezmyselné hodnoty (príliš dlhé, so špeciálnymi znakmi) sa vôbec nedostanú k databáze.
+  router.param('code', (req, res, next, code) => {
+    if (!CODE_PATTERN.test(code)) throw new HttpError(404, 'Odkaz neexistuje');
+    next();
+  });
   const toDto = (link) => ({ ...link, shortUrl: `${baseUrl}/${link.code}` });
 
   router.get('/', (req, res) => {
@@ -36,7 +43,7 @@ export function linksRouter({ repo, baseUrl, createLimiter }) {
   });
 
   // Middlewary sa dajú reťaziť aj pre jednu routu: najprv limit, potom validácia, potom logika.
-  router.post('/', createLimiter, validateBody(schema), (req, res) => {
+  router.post('/', createLimiter, requireJson, validateBody(schema), (req, res) => {
     const { url, alias } = req.body;
 
     if (alias && repo.findByCode(alias)) {
@@ -73,6 +80,7 @@ export function redirectRouter({ repo }) {
   const router = Router();
 
   router.get('/:code', (req, res, next) => {
+    if (!CODE_PATTERN.test(req.params.code)) return next();
     const link = repo.findByCode(req.params.code);
     if (!link) return next(); // nepoznáme → nech to vybaví 404 handler
 

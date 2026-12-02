@@ -87,6 +87,17 @@ export function rateLimit({ windowMs, max }) {
   };
 }
 
+/**
+ * POST/PUT/PATCH musia posielať JSON. Inak by express.json() telo potichu ignoroval
+ * a klient by dostal mätúcu chybu "chýba url" namiesto jasného "zlý formát".
+ */
+export function requireJson(req, res, next) {
+  if (['POST', 'PUT', 'PATCH'].includes(req.method) && !req.is('application/json')) {
+    throw new HttpError(415, 'Očakávam telo vo formáte JSON (Content-Type: application/json)');
+  }
+  next();
+}
+
 /** Overí req.body podľa Zod schémy. Do routy sa dostanú už len čisté, overené dáta. */
 export const validateBody = (schema) => (req, res, next) => {
   const result = schema.safeParse(req.body ?? {});
