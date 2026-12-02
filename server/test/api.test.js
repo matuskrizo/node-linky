@@ -59,13 +59,17 @@ describe('Linky API', () => {
   });
 
   test('presmeruje a započíta kliknutie', async () => {
-    const res = await fetch(`${base}/react`, { redirect: 'manual', headers: { referer: 'https://google.com' } });
+    const res = await fetch(`${base}/react`, {
+      redirect: 'manual',
+      headers: { referer: 'https://google.com/search?q=tajne&session=abc123' },
+    });
     assert.equal(res.status, 302);
     assert.equal(res.headers.get('location'), 'https://react.dev');
 
     const stats = await (await fetch(`${base}/api/links/react`)).json();
     assert.equal(stats.clicks, 1);
     assert.equal(stats.stats.total, 1);
+    // uloží sa len doména, nie celá adresa s parametrami
     assert.equal(stats.stats.referrers[0].referrer, 'https://google.com');
     assert.equal(stats.stats.daily.length, 7);
   });

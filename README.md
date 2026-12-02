@@ -5,6 +5,8 @@ a zapíše si kliknutie (kedy, odkiaľ prišiel, aký prehliadač). V dashboarde
 
 **Toto je najbežnejší typ Node.js backendu:** REST API nad databázou, ktoré používa frontend.
 
+Potrebuješ **Node.js 22.13+** (kvôli vstavanej SQLite, over cez `node -v`).
+
 ```bash
 npm install
 npm run dev      # → http://localhost:5173
@@ -55,6 +57,22 @@ curl localhost:3000/api/links/node   # štatistiky (prehliadač: "Skript / CLI")
 
 Na strane Reactu: `@tanstack/react-query` (cache, `refetchInterval` – počty kliknutí sa obnovujú samé),
 typovaný API klient v `client/src/api.ts` a zobrazenie validačných chýb zo servera pri konkrétnom poli.
+
+## Bezpečnosť a kontroly
+
+| Ochrana | Kde | Proti čomu |
+|---------|-----|-----------|
+| Bezpečnostné hlavičky (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`) | `middleware.js` → `securityHeaders` | XSS, clickjacking, únik adresy krátkeho odkazu |
+| Kontrola cieľovej URL | `urlSafety.js` | phishing cez odkazy do lokálnej siete / na `169.254.169.254`, `user:heslo@`, presmerovacie slučky |
+| Validácia vstupu (Zod) + `415` pre ne-JSON | `routes.js`, `middleware.js` | neplatné a podvrhnuté dáta |
+| `router.param('code')` | `routes.js` | nezmyselné parametre sa nedostanú k databáze |
+| Prepared statements | `linksRepo.js` | SQL injection |
+| Rate limiting | `middleware.js` → `rateLimit` | spam a boti |
+| Kontrola env premenných pri štarte | `config.js` | server s chybnou konfiguráciou vôbec nenaštartuje |
+| Len doména z `Referer`, skrátený User-Agent | `routes.js` | zbieranie zbytočných osobných údajov (GDPR) |
+| Limit veľkosti tela (`10kb`), skrytý `X-Powered-By`, chyby bez stack trace | `app.js`, `middleware.js` | DoS veľkými požiadavkami, prezrádzanie detailov |
+
+Všetko je pokryté testami v `server/test/` (`npm test`).
 
 ## Úlohy na rozšírenie
 

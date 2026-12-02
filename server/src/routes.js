@@ -85,8 +85,8 @@ export function redirectRouter({ repo }) {
     if (!link) return next(); // nepoznáme → nech to vybaví 404 handler
 
     repo.recordClick(link.code, {
-      referrer: req.get('referer') ?? null,
-      userAgent: req.get('user-agent') ?? null,
+      referrer: referrerOrigin(req.get('referer')),
+      userAgent: req.get('user-agent')?.slice(0, 256) ?? null,
     });
 
     // 302 (dočasné) namiesto 301 (trvalé): prehliadač si 301 zapamätá
@@ -95,4 +95,19 @@ export function redirectRouter({ repo }) {
   });
 
   return router;
+}
+
+/**
+ * 🔒 Súkromie: z Referer hlavičky si uložíme len doménu (https://twitter.com), nie celú adresu.
+ * Plná URL môže obsahovať tokeny, e-maily či ID relácie v query parametroch – tie nechceme mať v DB
+ * (GDPR: zbieraj len to, čo naozaj potrebuješ).
+ */
+function referrerOrigin(referer) {
+  if (!referer) return null;
+  try {
+    const { protocol, origin } = new URL(referer);
+    return protocol === 'http:' || protocol === 'https:' ? origin : null;
+  } catch {
+    return null; // nezmyselná hlavička – ignorujeme
+  }
 }
