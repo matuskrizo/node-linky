@@ -11,7 +11,7 @@ describe('Linky API', () => {
 
   before(async () => {
     db = openDatabase(':memory:'); // každý beh testov má čistú databázu v RAM
-    const app = createApp({ db, baseUrl: 'http://sho.rt', rateLimitPerMinute: 6, logRequests: false });
+    const app = createApp({ db, baseUrl: 'http://sho.rt', rateLimitPerMinute: 7, logRequests: false });
     await new Promise((resolve) => {
       server = app.listen(0, resolve); // port 0 = OS pridelí voľný port
     });
@@ -45,6 +45,12 @@ describe('Linky API', () => {
     assert.equal(res.status, 400);
     const body = await res.json();
     assert.equal(body.details[0].field, 'url');
+  });
+
+  test('odmietne odkaz do lokálnej siete', async () => {
+    const res = await post({ url: 'http://192.168.0.1/admin' });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).details[0].message, /súkromné IP/);
   });
 
   test('vlastný alias musí byť unikátny', async () => {

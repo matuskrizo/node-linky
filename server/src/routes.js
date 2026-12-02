@@ -2,20 +2,33 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, validateBody } from './middleware.js';
 import { generateCode, RESERVED_CODES } from './shortCode.js';
+import { checkTargetUrl } from './urlSafety.js';
 
-const createLinkSchema = z.object({
-  url: z.url({ protocol: /^https?$/, error: 'Zadaj platnú adresu začínajúcu http:// alebo https://' }),
-  alias: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9_-]{3,32}$/, 'Alias: 3–32 znakov, len písmená, čísla, - a _')
-    .refine((a) => !RESERVED_CODES.has(a.toLowerCase()), 'Tento alias je rezervovaný')
-    .optional(),
-});
+/** Schéma sa skladá až tu, lebo kontrola "nevedie späť na nás" potrebuje poznať baseUrl. */
+function createLinkSchema(baseUrl) {
+  const selfHost = new URL(baseUrl).host;
+  return z.object({
+    url: z
+      .string()
+      .trim()
+      .pipe(z.url({ protocol: /^https?$/, error: 'Zadaj platnú adresu začínajúcu http:// alebo https://' }))
+      .superRefine((url, ctx) => {
+        const problem = checkTargetUrl(url, { selfHost });
+        if (problem) ctx.addIssue({ code: 'custom', message: problem });
+      }),
+    alias: z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9_-]{3,32}$/, 'Alias: 3–32 znakov, len písmená, čísla, - a _')
+      .refine((a) => !RESERVED_CODES.has(a.toLowerCase()), 'Tento alias je rezervovaný')
+      .optional(),
+  });
+}
 
 /** REST API: /api/links */
 export function linksRouter({ repo, baseUrl, createLimiter }) {
   const router = Router();
+  const schema = createLinkSchema(baseUrl);
   const toDto = (link) => ({ ...link, shortUrl: `${baseUrl}/${link.code}` });
 
   router.get('/', (req, res) => {
@@ -23,7 +36,7 @@ export function linksRouter({ repo, baseUrl, createLimiter }) {
   });
 
   // Middlewary sa dajú reťaziť aj pre jednu routu: najprv limit, potom validácia, potom logika.
-  router.post('/', createLimiter, validateBody(createLinkSchema), (req, res) => {
+  router.post('/', createLimiter, validateBody(schema), (req, res) => {
     const { url, alias } = req.body;
 
     if (alias && repo.findByCode(alias)) {
